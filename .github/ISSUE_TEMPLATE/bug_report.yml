@@ -1,0 +1,64 @@
+name: Bug report
+description: Report a parsing error, wrong metric, or dashboard issue
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug. Please include enough detail to reproduce the issue.
+
+  - type: input
+    id: version
+    attributes:
+      label: orpt version
+      placeholder: "0.3.0"
+    validations:
+      required: true
+
+  - type: input
+    id: python
+    attributes:
+      label: Python version
+      placeholder: "3.12.3"
+    validations:
+      required: true
+
+  - type: textarea
+    id: command
+    attributes:
+      label: Command you ran
+      description: Paste the full `orpt` command
+      placeholder: orpt html ./reports --out dashboard.html
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+    validations:
+      required: true
+
+  - type: textarea
+    id: files
+    attributes:
+      label: Input files
+      description: List report filenames present (e.g. metrics.json, 6_finish.rpt). Attach snippets if possible.
+    validations:
+      required: false
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / screenshots
+      description: CLI output or screenshot of the dashboard issue
+    validations:
+      required: false

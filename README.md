@@ -1,5 +1,9 @@
 # orpt — OpenROAD PPA Dashboard
 
+[![CI](https://github.com/fusang991/openroad_show/actions/workflows/ci.yml/badge.svg)](https://github.com/fusang991/openroad_show/actions/workflows/ci.yml)
+[![PyPI](https://img.shields.io/pypi/v/orpt)](https://pypi.org/project/orpt/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 Parse OpenROAD/ORFS reports and render a self-contained HTML dashboard.
 
 ```bash
@@ -10,7 +14,7 @@ One file. Email it. Done.
 
 ## What's New (v0.3)
 
-**🎯 From Summary to Diagnosis** — v0.3 transforms the dashboard from a "glowing Excel" into a real diagnostic tool.
+**ðŸŽ¯ From Summary to Diagnosis** — v0.3 transforms the dashboard from a "glowing Excel" into a real diagnostic tool.
 
 **Enhanced Critical Paths Table**:
 - Direct delay values (Cell/Net in ns) instead of percentages
@@ -21,9 +25,9 @@ One file. Email it. Done.
 **Automatic Diagnosis & Recommendations**:
 - Every path gets AI-generated diagnostic insights
 - Specific optimization suggestions based on path characteristics:
-  - Logic-dominated + deep path → "Consider: logic restructuring, retiming, or pipelining"
-  - Routing-dominated + high fanout → "Consider: buffer insertion, fanout optimization"
-  - Balanced → "Consider: fine-tuning cell sizing and placement"
+  - Logic-dominated + deep path â†? "Consider: logic restructuring, retiming, or pipelining"
+  - Routing-dominated + high fanout â†? "Consider: buffer insertion, fanout optimization"
+  - Balanced â†? "Consider: fine-tuning cell sizing and placement"
 - Severity assessment: Critical vs Minor violations
 
 **Path Detail Enhancements**:
@@ -65,9 +69,15 @@ The output is a single HTML file with all CSS/JS/data inlined. No web server, no
 ## Install
 
 ```bash
-git clone <repo>
+pip install orpt
+```
+
+Or from source:
+
+```bash
+git clone https://github.com/fusang991/openroad_show.git
 cd openroad_show
-pip install -e .
+pip install -e ".[dev]"
 ```
 
 Requires Python 3.11+.
@@ -131,6 +141,8 @@ Produces ~18 KB of HTML. WNS = -0.03 ns, 11 setup violations, 970 instances, ful
 
 ## Development
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, testing, and release notes.
+
 ```bash
 pip install -e ".[dev]"
 pytest -v
@@ -140,18 +152,18 @@ Project layout:
 
 ```
 orpt/
-├── cli.py                    # Typer CLI: parse, html
-├── html_render.py            # inject PPA JSON into template
-├── templates/dashboard.html  # self-contained dashboard (Tailwind + Chart.js via CDN)
-├── schema/report.py          # Pydantic models
-└── parsers/openroad/
-    ├── collect.py            # orchestrator, picks files, merges results
-    ├── metrics_json.py       # parses ORFS metrics JSON
-    ├── finish_rpt.py         # parses 6_finish.rpt sections
-    └── metrics_rpt.py        # parses key=value metrics.rpt
+â”œâ”€â”€ cli.py                    # Typer CLI: parse, html
+â”œâ”€â”€ html_render.py            # inject PPA JSON into template
+â”œâ”€â”€ templates/dashboard.html  # self-contained dashboard (Tailwind + Chart.js via CDN)
+â”œâ”€â”€ schema/report.py          # Pydantic models
+â””â”€â”€ parsers/openroad/
+    â”œâ”€â”€ collect.py            # orchestrator, picks files, merges results
+    â”œâ”€â”€ metrics_json.py       # parses ORFS metrics JSON
+    â”œâ”€â”€ finish_rpt.py         # parses 6_finish.rpt sections
+    â””â”€â”€ metrics_rpt.py        # parses key=value metrics.rpt
 tests/
-├── fixtures/                 # real gcd report + metrics
-└── test_*.py                 # parser golden-file tests
+â”œâ”€â”€ fixtures/                 # real gcd report + metrics
+â””â”€â”€ test_*.py                 # parser golden-file tests
 examples/gcd/                 # real gcd run + generated dashboard.html
 ```
 
@@ -166,16 +178,16 @@ examples/gcd/                 # real gcd run + generated dashboard.html
 ## Status
 
 **v0.3** — Diagnostic intelligence added:
-- ✅ Enhanced critical paths table with Cell/Net delays, Logic Levels, Max Fanout, Dominant Delay
-- ✅ Automatic diagnosis and optimization recommendations for every path
-- ✅ Path detail drawer with actionable insights
-- ✅ High fanout warning (>15) with red highlighting
+- âœ? Enhanced critical paths table with Cell/Net delays, Logic Levels, Max Fanout, Dominant Delay
+- âœ? Automatic diagnosis and optimization recommendations for every path
+- âœ? Path detail drawer with actionable insights
+- âœ? High fanout warning (>15) with red highlighting
 
 **v0.2** — All requested improvements implemented:
-- ✅ Issue #1-6: Units, Fmax labeling, clickable violations, filters, setup/hold split, mW display
-- ✅ P0: Parse Quality panel with source file status
-- ✅ P1: Provenance tracking with hover tooltips
-- ✅ P2: Run diff command with delta dashboard
+- âœ? Issue #1-6: Units, Fmax labeling, clickable violations, filters, setup/hold split, mW display
+- âœ? P0: Parse Quality panel with source file status
+- âœ? P1: Provenance tracking with hover tooltips
+- âœ? P2: Run diff command with delta dashboard
 
 **Next (v0.4 candidates)**:
 - Multi-run trend analysis (WNS/TNS/Fmax over time)

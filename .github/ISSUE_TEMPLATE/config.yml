@@ -1,0 +1,5 @@
+blank_issues_enabled: false
+contact_links:
+  - name: OpenROAD Project
+    url: https://github.com/The-OpenROAD-Project/OpenROAD/discussions
+    about: Questions about OpenROAD/ORFS report formats and flow output
