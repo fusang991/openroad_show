@@ -1,0 +1,57 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.coverage
+.coverage.*
+htmlcov/
+.tox/
+.venv/
+venv/
+env/
+
+# Node
+node_modules/
+frontend/dist/
+frontend/.vite/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+.DS_Store
+
+# Build artifacts
+*.egg
+*.whl
+.uv/
+
+# Generated dashboards (project root only)
+/dashboard.html
+/dashboard_v3.html
+/test_dashboard.html
+/ppa_enhanced.json
+
+# Local dev scripts / artifacts
+verify_v0.3.py
+demo_v0.3.sh
+PROJECT_STATUS.md
+SUMMARY_v0.3.md
+RELEASE_v0.3.md
+CHANGELOG_v0.3.md
+
+# IDE / agent
+.claude/

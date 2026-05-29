@@ -1,0 +1,804 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OpenROAD PPA Dashboard</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<style>
+  body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; }
+  .mono { font-family: 'JetBrains Mono', 'Fira Code', Consolas, monospace; }
+  .tab-active { border-bottom-color: #3b82f6; color: #1e40af; }
+  .row-violated { background-color: #fef2f2; }
+  .row-violated:hover { background-color: #fee2e2; }
+  th.sortable { cursor: pointer; user-select: none; }
+  th.sortable:hover { background-color: #f3f4f6; }
+  .sort-icon::after { content: ' \2195'; opacity: 0.3; }
+  .sort-asc::after { content: ' \2191'; opacity: 1; color: #3b82f6; }
+  .sort-desc::after { content: ' \2193'; opacity: 1; color: #3b82f6; }
+  .filter-btn { transition: all 0.15s; }
+  .filter-btn.active { background-color: #3b82f6; color: white; }
+  .clickable-card { cursor: pointer; transition: box-shadow 0.15s; }
+  .clickable-card:hover { box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+  .provenance-tip { position: relative; }
+  .provenance-tip .tip-content { display: none; position: absolute; bottom: 100%; left: 0; background: #1f2937; color: white; padding: 4px 8px; border-radius: 4px; font-size: 11px; white-space: nowrap; z-index: 10; }
+  .provenance-tip:hover .tip-content { display: block; }
+</style>
+</head>
+<body class="bg-gray-50 min-h-screen">
+
+<header class="bg-white border-b border-gray-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">OpenROAD PPA Dashboard</h1>
+        <p id="header-meta" class="text-sm text-gray-500 mt-1"></p>
+      </div>
+      <div class="text-right text-xs text-gray-400">
+        <span id="generated-time"></span>
+      </div>
+    </div>
+  </div>
+</header>
+
+<nav class="bg-white border-b border-gray-200">
+  <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+    <div class="flex space-x-8">
+      <button data-tab="overview" class="tab-btn py-3 px-1 border-b-2 border-transparent text-sm font-medium text-gray-500 hover:text-gray-700 hover:border-gray-300">Overview</button>
+      <button data-tab="timing" class="tab-btn py-3 px-1 border-b-2 border-transparent text-sm font-medium text-gray-500 hover:text-gray-700 hover:border-gray-300">Timing Paths</button>
+    </div>
+  </div>
+</nav>
+
+<main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6">
+  <!-- OVERVIEW TAB -->
+  <section id="tab-overview" class="tab-panel">
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div id="card-wns" class="metric-card bg-white rounded-lg shadow p-5 border-l-4"></div>
+      <div id="card-tns" class="metric-card bg-white rounded-lg shadow p-5 border-l-4"></div>
+      <div id="card-power" class="metric-card bg-white rounded-lg shadow p-5 border-l-4 border-blue-500"></div>
+      <div id="card-area" class="metric-card bg-white rounded-lg shadow p-5 border-l-4 border-purple-500"></div>
+    </div>
+
+    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div id="card-setup-vios" class="bg-white rounded-lg shadow p-4 text-center clickable-card" onclick="goToViolations('max')"></div>
+      <div id="card-hold-vios" class="bg-white rounded-lg shadow p-4 text-center clickable-card" onclick="goToViolations('min')"></div>
+      <div id="card-fmax" class="bg-white rounded-lg shadow p-4 text-center"></div>
+      <div id="card-instances" class="bg-white rounded-lg shadow p-4 text-center"></div>
+    </div>
+
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Power Breakdown by Cell Group</h2>
+        <div class="relative" style="height: 320px;">
+          <canvas id="chart-power"></canvas>
+        </div>
+        <div id="power-empty" class="hidden text-center text-gray-400 py-12">No power breakdown data available</div>
+      </div>
+
+      <div class="bg-white rounded-lg shadow p-6">
+        <h2 class="text-lg font-semibold text-gray-900 mb-4">Power Breakdown Table</h2>
+        <p class="text-xs text-gray-400 mb-3">All values in mW</p>
+        <div class="overflow-x-auto">
+          <table class="min-w-full text-sm">
+            <thead>
+              <tr class="text-left text-xs uppercase text-gray-500 border-b">
+                <th class="py-2 px-2">Group</th>
+                <th class="py-2 px-2 text-right">Internal</th>
+                <th class="py-2 px-2 text-right">Switching</th>
+                <th class="py-2 px-2 text-right">Leakage</th>
+                <th class="py-2 px-2 text-right">Total</th>
+                <th class="py-2 px-2 text-right">%</th>
+              </tr>
+            </thead>
+            <tbody id="power-table-body" class="mono"></tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+
+    <!-- P0: Parse Quality / Source Status -->
+    <div class="bg-white rounded-lg shadow p-6">
+      <h2 class="text-lg font-semibold text-gray-900 mb-4">Data Source Status</h2>
+      <div id="parse-status" class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-sm"></div>
+      <div id="warnings-section" class="mt-4 hidden">
+        <h3 class="text-sm font-medium text-yellow-700 mb-2">Warnings</h3>
+        <ul id="warnings-list" class="text-sm text-yellow-600 list-disc list-inside"></ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- TIMING PATHS TAB -->
+  <section id="tab-timing" class="tab-panel hidden">
+    <!-- Clock Information -->
+    <div class="bg-white rounded-lg shadow p-6 mb-6">
+      <h2 class="text-lg font-semibold text-gray-900 mb-4">Clock Information</h2>
+      <div id="clock-info" class="grid grid-cols-1 sm:grid-cols-3 gap-4 text-sm"></div>
+    </div>
+
+    <!-- Timing Summary -->
+    <div class="bg-white rounded-lg shadow p-6 mb-6">
+      <h2 class="text-lg font-semibold text-gray-900 mb-4">Timing Summary</h2>
+      <div id="timing-summary" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4 text-sm"></div>
+    </div>
+
+    <!-- Cell vs Net Delay Chart -->
+    <div class="bg-white rounded-lg shadow p-6 mb-6">
+      <h2 class="text-lg font-semibold text-gray-900 mb-2">Cell vs Net Delay per Path</h2>
+      <p class="text-xs text-gray-400 mb-4">Stacked bars show delay decomposition. Tall net portion = routing-dominated.</p>
+      <div class="relative" style="height: 240px;">
+        <canvas id="chart-delay"></canvas>
+      </div>
+      <div id="chart-delay-empty" class="hidden text-center text-gray-400 py-8">No delay breakdown data</div>
+    </div>
+
+    <!-- Critical Paths Table -->
+    <div class="bg-white rounded-lg shadow p-6">
+      <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <h2 class="text-lg font-semibold text-gray-900">Critical Paths</h2>
+        <div class="flex items-center gap-2">
+          <select id="path-group-filter" class="px-2 py-1.5 border border-gray-300 rounded-md text-sm">
+            <option value="">All path groups</option>
+          </select>
+          <input id="path-search" type="text" placeholder="Search..." class="px-3 py-1.5 border border-gray-300 rounded-md text-sm w-48">
+        </div>
+      </div>
+
+      <div class="flex flex-wrap gap-2 mb-4">
+        <button class="filter-btn active px-3 py-1 text-xs rounded-full border border-gray-300" data-filter="all">All Paths</button>
+        <button class="filter-btn px-3 py-1 text-xs rounded-full border border-gray-300" data-filter="violated">Violated Only</button>
+        <span class="border-l border-gray-300 mx-1"></span>
+        <button class="filter-btn px-3 py-1 text-xs rounded-full border border-gray-300" data-filter="max">Setup (MAX)</button>
+        <button class="filter-btn px-3 py-1 text-xs rounded-full border border-gray-300" data-filter="min">Hold (MIN)</button>
+      </div>
+
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-sm">
+          <thead>
+            <tr class="text-left text-xs uppercase text-gray-500 border-b">
+              <th class="py-2 px-2 text-right sortable sort-icon" data-col="slack">Slack (ns)</th>
+              <th class="py-2 px-2 sortable sort-icon" data-col="path_type">Type</th>
+              <th class="py-2 px-2 sortable sort-icon" data-col="startpoint">Startpoint</th>
+              <th class="py-2 px-2 sortable sort-icon" data-col="endpoint">Endpoint</th>
+              <th class="py-2 px-2 sortable sort-icon" data-col="path_group">Group</th>
+              <th class="py-2 px-2 text-right sortable sort-icon" data-col="cell_delay" title="Cell (logic) delay">Cell</th>
+              <th class="py-2 px-2 text-right sortable sort-icon" data-col="net_delay" title="Net (routing) delay">Net</th>
+              <th class="py-2 px-2 text-right sortable sort-icon" data-col="logic_levels">Levels</th>
+              <th class="py-2 px-2 text-right sortable sort-icon" data-col="max_fanout" title="Maximum fanout">Fanout</th>
+              <th class="py-2 px-2 sortable sort-icon" data-col="dominant_delay">Dominant</th>
+            </tr>
+          </thead>
+          <tbody id="paths-table-body" class="mono"></tbody>
+        </table>
+      </div>
+      <div id="paths-empty" class="hidden text-center text-gray-400 py-12">No critical paths match current filters</div>
+      <div id="paths-count" class="mt-3 text-xs text-gray-400"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Path Detail Drawer -->
+<div id="path-drawer" class="fixed inset-y-0 right-0 w-full sm:w-2/3 lg:w-1/2 bg-white shadow-2xl border-l border-gray-200 transform translate-x-full transition-transform duration-200 z-50 overflow-y-auto">
+  <div class="sticky top-0 bg-white border-b border-gray-200 px-6 py-4 flex items-center justify-between">
+    <h2 id="drawer-title" class="text-lg font-semibold text-gray-900">Timing Path Detail</h2>
+    <button id="drawer-close" class="text-gray-400 hover:text-gray-700 text-2xl leading-none">&times;</button>
+  </div>
+  <div id="drawer-body" class="px-6 py-4 space-y-6"></div>
+</div>
+<div id="drawer-backdrop" class="fixed inset-0 bg-black bg-opacity-30 hidden z-40"></div>
+
+<footer class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 text-xs text-gray-400 text-center">
+  Generated by <span class="mono">orpt</span> v0.1
+</footer>
+
+<script>
+const PPA = window.PPA_DATA || {
+  design: 'demo', flow: 'openroad', source_files: [], timestamp: null,
+  timing: { wns: null, tns: null, setup_violations: 0, hold_violations: 0, fmax: null, clock_period_min: null, worst_slack: null, critical_paths: [], clock_skews: [] },
+  power: { total: null, internal: null, switching: null, leakage: null, breakdown: [] },
+  area: { total: null, instance_count: null },
+  warnings: []
+};
+
+// === FORMATTING FUNCTIONS (Issue #1, #6) ===
+function fmtSlackFixed(v) {
+  if (v === null || v === undefined) return 'N/A';
+  return (v >= 0 ? '+' : '') + v.toFixed(3) + ' ns';
+}
+
+function fmtPowerMW(w) {
+  if (w === null || w === undefined) return 'N/A';
+  const mw = w * 1000;
+  if (mw < 0.001) return '<0.001 mW';
+  return mw.toFixed(3) + ' mW';
+}
+
+function fmtArea(a) {
+  if (a === null || a === undefined) return 'N/A';
+  return a.toFixed(2) + ' µm²';
+}
+
+// === HEADER ===
+document.getElementById('header-meta').textContent =
+  `Design: ${PPA.design}  |  Flow: ${PPA.flow}`;
+document.getElementById('generated-time').textContent =
+  PPA.timestamp ? new Date(PPA.timestamp).toLocaleString() : '';
+
+// === METRIC CARDS (Issue #1: fixed 3 decimals + "ns") ===
+function renderMetricCard(id, label, value, status, provKey) {
+  const colors = {
+    pass: { border: 'border-green-500', badge: 'bg-green-100 text-green-700', icon: '✅' },
+    fail: { border: 'border-red-500', badge: 'bg-red-100 text-red-700', icon: '❌' },
+    info: { border: 'border-blue-500', badge: 'bg-blue-100 text-blue-700', icon: 'ℹ️' },
+    none: { border: 'border-gray-300', badge: 'bg-gray-100 text-gray-600', icon: '–' }
+  };
+  const c = colors[status] || colors.none;
+  const el = document.getElementById(id);
+  el.className = `metric-card bg-white rounded-lg shadow p-5 border-l-4 ${c.border}`;
+
+  let provHtml = '';
+  if (provKey) {
+    const prov = getProvenance(provKey);
+    if (prov) {
+      const estBadge = prov.estimated ? ' <span class="text-xs text-orange-500">(est)</span>' : '';
+      provHtml = `<div class="provenance-tip mt-1"><span class="text-xs text-gray-400 cursor-help">ⓘ source</span><div class="tip-content">Source: ${prov.source_file}<br>Key: ${prov.source_key}${prov.estimated ? '<br>Estimated' : ''}</div></div>`;
+    }
+  }
+
+  el.innerHTML = `
+    <div class="flex items-center justify-between">
+      <div class="text-xs uppercase text-gray-500 tracking-wider">${label}</div>
+      <span class="text-xs px-2 py-0.5 rounded ${c.badge}">${c.icon}</span>
+    </div>
+    <div class="mt-2 mono text-2xl font-semibold text-gray-900">${value}</div>
+    ${provHtml}
+  `;
+}
+
+function getProvenance(key) {
+  const [domain, metric] = key.split('.');
+  if (domain === 'timing' && PPA.timing.provenance) return PPA.timing.provenance[metric];
+  if (domain === 'power' && PPA.power.provenance) return PPA.power.provenance[metric];
+  if (domain === 'area' && PPA.area.provenance) return PPA.area.provenance[metric];
+  return null;
+}
+
+function statusForSlack(s) {
+  if (s === null || s === undefined) return 'none';
+  return s >= 0 ? 'pass' : 'fail';
+}
+
+renderMetricCard('card-wns', 'WNS', fmtSlackFixed(PPA.timing.wns), statusForSlack(PPA.timing.wns), 'timing.wns');
+renderMetricCard('card-tns', 'TNS', fmtSlackFixed(PPA.timing.tns), statusForSlack(PPA.timing.tns), 'timing.tns');
+renderMetricCard('card-power', 'Total Power', fmtPowerMW(PPA.power.total), 'info', 'power.total');
+renderMetricCard('card-area', 'Total Area', fmtArea(PPA.area.total), 'info', 'area.total');
+
+// === MINI CARDS (Issue #2: Fmax estimated, Issue #3: clickable violations) ===
+function renderMiniCard(id, label, value, statusClass, subtitle) {
+  document.getElementById(id).innerHTML = `
+    <div class="text-xs uppercase text-gray-500 tracking-wider">${label}</div>
+    <div class="mono text-xl font-semibold mt-1 ${statusClass || 'text-gray-900'}">${value}</div>
+    ${subtitle ? `<div class="text-xs text-gray-400 mt-1">${subtitle}</div>` : ''}
+  `;
+}
+
+const setupVios = PPA.timing.setup_violations || 0;
+const holdVios = PPA.timing.hold_violations || 0;
+renderMiniCard('card-setup-vios', 'Setup Violations', setupVios, setupVios > 0 ? 'text-red-600' : 'text-green-600', setupVios > 0 ? 'Click to view' : '');
+renderMiniCard('card-hold-vios', 'Hold Violations', holdVios, holdVios > 0 ? 'text-red-600' : 'text-green-600', holdVios > 0 ? 'Click to view' : '');
+
+const fmaxLabel = PPA.timing.fmax ? (PPA.timing.fmax.toFixed(2) + ' MHz') : 'N/A';
+const fmaxClock = (PPA.timing.clock_skews && PPA.timing.clock_skews[0]) ? PPA.timing.clock_skews[0].clock_name : 'clock';
+renderMiniCard('card-fmax', 'Estimated Fmax', fmaxLabel, '', PPA.timing.fmax ? `Based on ${fmaxClock}` : '');
+
+renderMiniCard('card-instances', 'Instances', (PPA.area.instance_count || 0).toLocaleString());
+
+// === POWER CHART & TABLE (Issue #6: unified mW) ===
+const breakdown = PPA.power.breakdown || [];
+if (breakdown.length > 0) {
+  const ctx = document.getElementById('chart-power');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: breakdown.map(b => b.group),
+      datasets: [
+        { label: 'Internal', data: breakdown.map(b => b.internal * 1000), backgroundColor: '#3b82f6' },
+        { label: 'Switching', data: breakdown.map(b => b.switching * 1000), backgroundColor: '#10b981' },
+        { label: 'Leakage', data: breakdown.map(b => b.leakage * 1000), backgroundColor: '#f59e0b' }
+      ]
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        x: { stacked: true },
+        y: { stacked: true, title: { display: true, text: 'Power (mW)' } }
+      },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(3)} mW`
+          }
+        }
+      }
+    }
+  });
+} else {
+  document.getElementById('chart-power').classList.add('hidden');
+  document.getElementById('power-empty').classList.remove('hidden');
+}
+
+const tbody = document.getElementById('power-table-body');
+if (breakdown.length === 0) {
+  tbody.innerHTML = '<tr><td colspan="6" class="text-center text-gray-400 py-4">No data</td></tr>';
+} else {
+  tbody.innerHTML = breakdown.map(b => `
+    <tr class="border-b border-gray-100 hover:bg-gray-50">
+      <td class="py-2 px-2 font-sans">${b.group}</td>
+      <td class="py-2 px-2 text-right">${fmtPowerMW(b.internal)}</td>
+      <td class="py-2 px-2 text-right">${fmtPowerMW(b.switching)}</td>
+      <td class="py-2 px-2 text-right">${fmtPowerMW(b.leakage)}</td>
+      <td class="py-2 px-2 text-right font-semibold">${fmtPowerMW(b.total)}</td>
+      <td class="py-2 px-2 text-right">${b.percentage.toFixed(1)}%</td>
+    </tr>
+  `).join('');
+}
+
+// === P0: PARSE QUALITY / SOURCE STATUS ===
+const parseStatus = document.getElementById('parse-status');
+const sourceItems = [];
+if (PPA.source_files && PPA.source_files.length > 0) {
+  PPA.source_files.forEach(f => {
+    sourceItems.push(`<div class="flex items-center gap-2"><span class="text-green-600">✓</span><span class="mono text-xs">${f}</span></div>`);
+  });
+} else {
+  sourceItems.push('<div class="text-gray-400 italic text-xs">No source files recorded</div>');
+}
+parseStatus.innerHTML = sourceItems.join('');
+
+if (PPA.warnings && PPA.warnings.length > 0) {
+  document.getElementById('warnings-section').classList.remove('hidden');
+  document.getElementById('warnings-list').innerHTML =
+    PPA.warnings.map(w => `<li>${w}</li>`).join('');
+}
+
+// === CLOCK INFO ===
+const clockSkews = PPA.timing.clock_skews || [];
+const clockInfo = document.getElementById('clock-info');
+const clockItems = [];
+clockItems.push(`<div><span class="text-gray-500">Estimated Fmax:</span> <span class="mono font-medium">${fmaxLabel}</span></div>`);
+clockItems.push(`<div><span class="text-gray-500">Min Period:</span> <span class="mono font-medium">${PPA.timing.clock_period_min ? PPA.timing.clock_period_min.toFixed(3) + ' ns' : 'N/A'}</span></div>`);
+clockItems.push(`<div><span class="text-gray-500">Worst Slack:</span> <span class="mono font-medium ${(PPA.timing.worst_slack || 0) < 0 ? 'text-red-600' : 'text-green-600'}">${fmtSlackFixed(PPA.timing.worst_slack)}</span></div>`);
+for (const s of clockSkews) {
+  if (s.setup_skew !== null && s.setup_skew !== undefined) {
+    clockItems.push(`<div><span class="text-gray-500">Skew (${s.clock_name}):</span> <span class="mono font-medium">${s.setup_skew.toFixed(4)} ns</span></div>`);
+  }
+}
+clockInfo.innerHTML = clockItems.join('');
+
+// === TIMING SUMMARY ===
+const allPathsForSummary = PPA.timing.critical_paths || [];
+const setupPaths = allPathsForSummary.filter(p => p.path_type === 'max');
+const holdPaths = allPathsForSummary.filter(p => p.path_type === 'min');
+const worstSetup = setupPaths.length ? Math.min(...setupPaths.map(p => p.slack)) : null;
+const worstHold = holdPaths.length ? Math.min(...holdPaths.map(p => p.slack)) : null;
+
+function summaryItem(label, value, statusClass) {
+  return `<div>
+    <div class="text-xs uppercase tracking-wider text-gray-500">${label}</div>
+    <div class="mono text-lg font-semibold mt-1 ${statusClass || 'text-gray-900'}">${value}</div>
+  </div>`;
+}
+const summaryEl = document.getElementById('timing-summary');
+if (summaryEl) {
+  summaryEl.innerHTML = [
+    summaryItem('Setup Vios', PPA.timing.setup_violations || 0, (PPA.timing.setup_violations || 0) > 0 ? 'text-red-600' : 'text-green-600'),
+    summaryItem('Hold Vios', PPA.timing.hold_violations || 0, (PPA.timing.hold_violations || 0) > 0 ? 'text-red-600' : 'text-green-600'),
+    summaryItem('Worst Setup', worstSetup !== null ? fmtSlackFixed(worstSetup) : 'N/A', (worstSetup !== null && worstSetup < 0) ? 'text-red-600' : 'text-green-600'),
+    summaryItem('Worst Hold', worstHold !== null ? fmtSlackFixed(worstHold) : 'N/A', (worstHold !== null && worstHold < 0) ? 'text-red-600' : 'text-green-600'),
+    summaryItem('TNS', fmtSlackFixed(PPA.timing.tns), (PPA.timing.tns || 0) < 0 ? 'text-red-600' : 'text-green-600'),
+  ].join('');
+}
+
+// === CELL vs NET DELAY CHART ===
+const paths = PPA.timing.critical_paths || [];
+const pathsWithDelay = paths.filter(p => (p.cell_delay !== null && p.cell_delay !== undefined) || (p.net_delay !== null && p.net_delay !== undefined));
+
+if (pathsWithDelay.length > 0) {
+  const ctx = document.getElementById('chart-delay');
+  new Chart(ctx, {
+    type: 'bar',
+    data: {
+      labels: pathsWithDelay.map(p => `#${p.id} ${p.path_type.toUpperCase()}`),
+      datasets: [
+        {
+          label: 'Cell Delay (ns)',
+          data: pathsWithDelay.map(p => p.cell_delay || 0),
+          backgroundColor: '#3b82f6',
+        },
+        {
+          label: 'Net Delay (ns)',
+          data: pathsWithDelay.map(p => p.net_delay || 0),
+          backgroundColor: '#f59e0b',
+        },
+      ],
+    },
+    options: {
+      responsive: true,
+      maintainAspectRatio: false,
+      onClick: (evt, elements) => {
+        if (elements.length > 0) {
+          const idx = elements[0].index;
+          openPathDrawer(pathsWithDelay[idx].id);
+        }
+      },
+      scales: {
+        x: { stacked: true },
+        y: {
+          stacked: true,
+          title: { display: true, text: 'Delay (ns)' },
+        },
+      },
+      plugins: {
+        tooltip: {
+          callbacks: {
+            label: (ctx) => `${ctx.dataset.label}: ${ctx.parsed.y.toFixed(3)} ns`,
+            afterLabel: (ctx) => {
+              const p = pathsWithDelay[ctx.dataIndex];
+              const total = (p.cell_delay || 0) + (p.net_delay || 0);
+              return total > 0 ? `Slack: ${fmtSlackFixed(p.slack)}` : '';
+            },
+          },
+        },
+      },
+    },
+  });
+} else {
+  const c = document.getElementById('chart-delay');
+  if (c) c.classList.add('hidden');
+  const empty = document.getElementById('chart-delay-empty');
+  if (empty) empty.classList.remove('hidden');
+}
+
+// Populate path-group filter
+const groups = [...new Set(paths.map(p => p.path_group).filter(Boolean))];
+const groupSelect = document.getElementById('path-group-filter');
+if (groupSelect) {
+  for (const g of groups) {
+    const opt = document.createElement('option');
+    opt.value = g;
+    opt.textContent = g;
+    groupSelect.appendChild(opt);
+  }
+}
+
+// === TIMING PATHS TABLE ===
+let pathsState = { sortCol: 'slack', sortDir: 'asc', filter: '', typeFilter: 'all', violatedOnly: false, group: '' };
+
+function goToViolations(type) {
+  pathsState.typeFilter = type;
+  pathsState.violatedOnly = true;
+  switchTab('timing');
+  updateFilterButtons();
+  renderPaths();
+}
+
+function pctOrDash(num, denom) {
+  if (!denom || denom <= 0) return '–';
+  return ((num || 0) / denom * 100).toFixed(0) + '%';
+}
+
+function bottleneckBadge(b) {
+  if (!b) return '';
+  const colors = {
+    'cell-dominated': 'bg-blue-100 text-blue-700',
+    'net-dominated': 'bg-orange-100 text-orange-700',
+    'deep-logic': 'bg-purple-100 text-purple-700',
+    'balanced': 'bg-gray-100 text-gray-700',
+    'unknown': 'bg-gray-100 text-gray-500',
+  };
+  const cls = colors[b] || colors.unknown;
+  return `<span class="text-xs px-2 py-0.5 rounded ${cls}">${b}</span>`;
+}
+
+function dominantDelayBadge(d) {
+  if (!d) return '';
+  const colors = {
+    'routing-dominated': 'bg-orange-100 text-orange-700',
+    'logic-dominated': 'bg-blue-100 text-blue-700',
+    'balanced': 'bg-green-100 text-green-700',
+    'unknown': 'bg-gray-100 text-gray-500',
+  };
+  const labels = {
+    'routing-dominated': 'Routing',
+    'logic-dominated': 'Logic',
+    'balanced': 'Balanced',
+    'unknown': 'Unknown',
+  };
+  const cls = colors[d] || colors.unknown;
+  const label = labels[d] || d;
+  return `<span class="text-xs px-2 py-0.5 rounded ${cls}">${label}</span>`;
+}
+
+function renderPaths() {
+  const searchTerm = pathsState.filter.toLowerCase();
+  let rows = paths.filter(p => {
+    if (searchTerm && !(p.startpoint.toLowerCase().includes(searchTerm) || p.endpoint.toLowerCase().includes(searchTerm) || (p.path_group || '').toLowerCase().includes(searchTerm))) {
+      return false;
+    }
+    if (pathsState.typeFilter === 'max' && p.path_type !== 'max') return false;
+    if (pathsState.typeFilter === 'min' && p.path_type !== 'min') return false;
+    if (pathsState.violatedOnly && p.slack >= 0) return false;
+    if (pathsState.group && p.path_group !== pathsState.group) return false;
+    return true;
+  });
+
+  rows.sort((a, b) => {
+    const av = a[pathsState.sortCol];
+    const bv = b[pathsState.sortCol];
+    let cmp;
+    if (av === null || av === undefined) cmp = 1;
+    else if (bv === null || bv === undefined) cmp = -1;
+    else if (typeof av === 'number' && typeof bv === 'number') cmp = av - bv;
+    else cmp = String(av).localeCompare(String(bv));
+    return pathsState.sortDir === 'asc' ? cmp : -cmp;
+  });
+
+  const body = document.getElementById('paths-table-body');
+  if (rows.length === 0) {
+    body.innerHTML = '';
+    document.getElementById('paths-empty').classList.remove('hidden');
+    document.getElementById('paths-count').textContent = '';
+  } else {
+    document.getElementById('paths-empty').classList.add('hidden');
+    body.innerHTML = rows.map(p => {
+      const cellDisplay = (p.cell_delay !== null && p.cell_delay !== undefined) ? p.cell_delay.toFixed(3) : '–';
+      const netDisplay = (p.net_delay !== null && p.net_delay !== undefined) ? p.net_delay.toFixed(3) : '–';
+      const levelsDisplay = (p.logic_levels !== null && p.logic_levels !== undefined) ? p.logic_levels : '–';
+      const fanoutDisplay = (p.max_fanout !== null && p.max_fanout !== undefined) ? p.max_fanout : '–';
+      const dominantBadge = dominantDelayBadge(p.dominant_delay);
+      return `
+      <tr class="border-b border-gray-100 hover:bg-gray-50 cursor-pointer ${p.slack < 0 ? 'row-violated' : ''}" onclick="openPathDrawer(${p.id})">
+        <td class="py-2 px-2 text-right ${p.slack < 0 ? 'text-red-600 font-semibold' : 'text-green-600'}">${p.slack.toFixed(3)}</td>
+        <td class="py-2 px-2 font-sans uppercase text-xs">${p.path_type}</td>
+        <td class="py-2 px-2 truncate max-w-xs" title="${p.startpoint}">${p.startpoint}</td>
+        <td class="py-2 px-2 truncate max-w-xs" title="${p.endpoint}">${p.endpoint}</td>
+        <td class="py-2 px-2 font-sans text-xs">${p.path_group || '–'}</td>
+        <td class="py-2 px-2 text-right text-blue-600">${cellDisplay}</td>
+        <td class="py-2 px-2 text-right text-orange-600">${netDisplay}</td>
+        <td class="py-2 px-2 text-right">${levelsDisplay}</td>
+        <td class="py-2 px-2 text-right ${(p.max_fanout || 0) > 15 ? 'text-red-600 font-semibold' : ''}">${fanoutDisplay}</td>
+        <td class="py-2 px-2">${dominantBadge}</td>
+      </tr>`;
+    }).join('');
+    document.getElementById('paths-count').textContent = `Showing ${rows.length} of ${paths.length} paths · click row for detail`;
+  }
+
+  document.querySelectorAll('th.sortable').forEach(th => {
+    th.classList.remove('sort-asc', 'sort-desc');
+    th.classList.add('sort-icon');
+    if (th.dataset.col === pathsState.sortCol) {
+      th.classList.remove('sort-icon');
+      th.classList.add(pathsState.sortDir === 'asc' ? 'sort-asc' : 'sort-desc');
+    }
+  });
+}
+
+if (groupSelect) {
+  groupSelect.addEventListener('change', (e) => {
+    pathsState.group = e.target.value;
+    renderPaths();
+  });
+}
+
+// === PATH DETAIL DRAWER ===
+function whyBadExplanation(p) {
+  const reasons = [];
+  const total = (p.cell_delay || 0) + (p.net_delay || 0);
+  if (total <= 0) return null;
+  const cellRatio = (p.cell_delay || 0) / total;
+  const netRatio = (p.net_delay || 0) / total;
+
+  if ((p.logic_levels || 0) > 10) {
+    reasons.push(`Deep logic depth (${p.logic_levels} levels) — consider register retiming or restructuring combinational logic.`);
+  }
+  if (netRatio > 0.5) {
+    reasons.push(`Net-dominated (${(netRatio * 100).toFixed(0)}% routing delay) — likely a placement/routing issue. Consider replacing buffers or floorplan adjustments.`);
+  }
+  if (cellRatio > 0.6 && (p.logic_levels || 0) <= 10) {
+    reasons.push(`Cell-dominated (${(cellRatio * 100).toFixed(0)}% gate delay) — consider upsizing critical cells or using faster library variants.`);
+  }
+  if (reasons.length === 0) {
+    reasons.push('Balanced cell/net delay distribution. Optimize wherever marginal gains are easiest.');
+  }
+  return reasons;
+}
+
+function openPathDrawer(pathId) {
+  const p = paths.find(x => x.id === pathId);
+  if (!p) return;
+
+  const drawer = document.getElementById('path-drawer');
+  const backdrop = document.getElementById('drawer-backdrop');
+  const title = document.getElementById('drawer-title');
+  const dbody = document.getElementById('drawer-body');
+
+  const slackClass = p.slack < 0 ? 'text-red-600' : 'text-green-600';
+  title.innerHTML = `Path #${p.id} — <span class="${slackClass} mono">${fmtSlackFixed(p.slack)}</span> <span class="text-xs ml-2 px-2 py-0.5 rounded bg-gray-100 text-gray-600 font-normal uppercase">${p.path_type}</span>`;
+
+  const total = (p.cell_delay || 0) + (p.net_delay || 0);
+  const reasons = whyBadExplanation(p) || ['Insufficient delay information to analyze.'];
+
+  const elementsRows = (p.elements || []).map((el, idx) => {
+    const isCell = el.kind === 'cell';
+    const trans = el.transition === '^' ? '↑' : el.transition === 'v' ? '↓' : '';
+    return `
+      <tr class="border-b border-gray-100 hover:bg-gray-50">
+        <td class="py-1 px-2 text-right text-gray-400 text-xs">${idx + 1}</td>
+        <td class="py-1 px-2 ${isCell ? 'text-gray-900' : 'text-orange-600 italic'}">${el.name}</td>
+        <td class="py-1 px-2 text-xs ${isCell ? 'text-gray-600' : 'text-orange-500'}">${isCell ? (el.cell_type || '') : 'net'}</td>
+        <td class="py-1 px-2 text-right">${el.delay.toFixed(3)}</td>
+        <td class="py-1 px-2 text-right text-gray-500">${el.time.toFixed(3)}</td>
+        <td class="py-1 px-2 text-right text-xs text-gray-500">${el.fanout !== null && el.fanout !== undefined ? el.fanout : ''}</td>
+        <td class="py-1 px-2 text-right text-xs text-gray-500">${el.cap !== null && el.cap !== undefined ? el.cap.toFixed(3) : ''}</td>
+        <td class="py-1 px-2 text-right text-xs text-gray-500">${el.slew !== null && el.slew !== undefined ? el.slew.toFixed(3) : ''}</td>
+        <td class="py-1 px-2 text-center text-xs text-gray-400">${trans}</td>
+      </tr>`;
+  }).join('');
+
+  dbody.innerHTML = `
+    <section>
+      <h3 class="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">Endpoints</h3>
+      <div class="text-sm space-y-1">
+        <div><span class="text-gray-500">Startpoint:</span> <span class="mono">${p.startpoint}</span></div>
+        <div><span class="text-gray-500">Endpoint:</span> <span class="mono">${p.endpoint}</span></div>
+        <div><span class="text-gray-500">Path Group:</span> <span class="mono">${p.path_group || '–'}</span></div>
+        ${p.start_clock ? `<div><span class="text-gray-500">Start Clock:</span> <span class="mono">${p.start_clock}</span></div>` : ''}
+        ${p.end_clock ? `<div><span class="text-gray-500">End Clock:</span> <span class="mono">${p.end_clock}</span></div>` : ''}
+      </div>
+    </section>
+
+    <section>
+      <h3 class="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">Timing Summary</h3>
+      <div class="grid grid-cols-2 sm:grid-cols-3 gap-4 text-sm">
+        ${summaryItem('Slack', fmtSlackFixed(p.slack), slackClass)}
+        ${p.arrival_time !== null && p.arrival_time !== undefined ? summaryItem('Arrival', p.arrival_time.toFixed(3) + ' ns', '') : ''}
+        ${p.required_time !== null && p.required_time !== undefined ? summaryItem('Required', p.required_time.toFixed(3) + ' ns', '') : ''}
+        ${total > 0 ? summaryItem('Total Delay', total.toFixed(3) + ' ns', '') : ''}
+        ${p.cell_delay !== null && p.cell_delay !== undefined ? summaryItem('Cell Delay', p.cell_delay.toFixed(3) + ' ns', 'text-blue-600') : ''}
+        ${p.net_delay !== null && p.net_delay !== undefined ? summaryItem('Net Delay', p.net_delay.toFixed(3) + ' ns', 'text-orange-600') : ''}
+        ${p.logic_levels !== null && p.logic_levels !== undefined ? summaryItem('Logic Levels', p.logic_levels, '') : ''}
+        ${p.max_fanout !== null && p.max_fanout !== undefined ? summaryItem('Max Fanout', p.max_fanout, (p.max_fanout > 15 ? 'text-red-600' : '')) : ''}
+        ${p.dominant_delay ? summaryItem('Dominant Delay', dominantDelayBadge(p.dominant_delay), '') : ''}
+      </div>
+    </section>
+
+    ${p.diagnosis ? `
+    <section class="bg-blue-50 border border-blue-200 rounded-lg p-4">
+      <h3 class="text-sm font-medium text-blue-800 uppercase tracking-wider mb-2">
+        <svg class="inline w-4 h-4 mr-1" fill="currentColor" viewBox="0 0 20 20">
+          <path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a1 1 0 000 2v3a1 1 0 001 1h1a1 1 0 100-2v-3a1 1 0 00-1-1H9z" clip-rule="evenodd"/>
+        </svg>
+        Diagnosis & Recommendations
+      </h3>
+      <p class="text-sm text-blue-900 leading-relaxed">${p.diagnosis}</p>
+    </section>
+    ` : ''}
+
+    <section class="bg-yellow-50 border border-yellow-200 rounded-lg p-4">
+      <h3 class="text-sm font-medium text-yellow-800 uppercase tracking-wider mb-2">Analysis</h3>
+      <ul class="text-sm text-yellow-900 space-y-1">
+        ${reasons.map(r => `<li>• ${r}</li>`).join('')}
+      </ul>
+      ${p.bottleneck ? `<div class="mt-3">${bottleneckBadge(p.bottleneck)}</div>` : ''}
+    </section>
+
+    ${p.elements && p.elements.length ? `
+    <section>
+      <h3 class="text-sm font-medium text-gray-500 uppercase tracking-wider mb-2">Path Elements (${p.elements.length})</h3>
+      <div class="overflow-x-auto">
+        <table class="min-w-full text-xs mono">
+          <thead>
+            <tr class="text-left text-gray-500 border-b">
+              <th class="py-1 px-2 text-right">#</th>
+              <th class="py-1 px-2">Instance / Net</th>
+              <th class="py-1 px-2">Cell</th>
+              <th class="py-1 px-2 text-right">Delay</th>
+              <th class="py-1 px-2 text-right">Time</th>
+              <th class="py-1 px-2 text-right">Fanout</th>
+              <th class="py-1 px-2 text-right">Cap</th>
+              <th class="py-1 px-2 text-right">Slew</th>
+              <th class="py-1 px-2 text-center">Tr</th>
+            </tr>
+          </thead>
+          <tbody>${elementsRows}</tbody>
+        </table>
+      </div>
+    </section>` : ''}
+  `;
+
+  drawer.classList.remove('translate-x-full');
+  backdrop.classList.remove('hidden');
+}
+
+function closePathDrawer() {
+  document.getElementById('path-drawer').classList.add('translate-x-full');
+  document.getElementById('drawer-backdrop').classList.add('hidden');
+}
+
+document.getElementById('drawer-close').addEventListener('click', closePathDrawer);
+document.getElementById('drawer-backdrop').addEventListener('click', closePathDrawer);
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') closePathDrawer(); });
+
+function updateFilterButtons() {
+  document.querySelectorAll('.filter-btn').forEach(btn => {
+    btn.classList.remove('active');
+    const f = btn.dataset.filter;
+    if (f === 'all' && pathsState.typeFilter === 'all' && !pathsState.violatedOnly) btn.classList.add('active');
+    if (f === 'violated' && pathsState.violatedOnly && pathsState.typeFilter === 'all') btn.classList.add('active');
+    if (f === 'max' && pathsState.typeFilter === 'max') btn.classList.add('active');
+    if (f === 'min' && pathsState.typeFilter === 'min') btn.classList.add('active');
+  });
+}
+
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const f = btn.dataset.filter;
+    if (f === 'all') { pathsState.typeFilter = 'all'; pathsState.violatedOnly = false; }
+    else if (f === 'violated') { pathsState.typeFilter = 'all'; pathsState.violatedOnly = true; }
+    else if (f === 'max') { pathsState.typeFilter = 'max'; pathsState.violatedOnly = false; }
+    else if (f === 'min') { pathsState.typeFilter = 'min'; pathsState.violatedOnly = false; }
+    updateFilterButtons();
+    renderPaths();
+  });
+});
+
+document.querySelectorAll('th.sortable').forEach(th => {
+  th.addEventListener('click', () => {
+    const col = th.dataset.col;
+    if (pathsState.sortCol === col) {
+      pathsState.sortDir = pathsState.sortDir === 'asc' ? 'desc' : 'asc';
+    } else {
+      pathsState.sortCol = col;
+      pathsState.sortDir = 'asc';
+    }
+    renderPaths();
+  });
+});
+
+document.getElementById('path-search').addEventListener('input', (e) => {
+  pathsState.filter = e.target.value;
+  renderPaths();
+});
+
+renderPaths();
+updateFilterButtons();
+
+// === TAB SWITCHING ===
+const tabs = document.querySelectorAll('.tab-btn');
+const panels = document.querySelectorAll('.tab-panel');
+
+function switchTab(name) {
+  tabs.forEach(t => {
+    if (t.dataset.tab === name) t.classList.add('tab-active');
+    else t.classList.remove('tab-active');
+  });
+  panels.forEach(p => {
+    if (p.id === `tab-${name}`) p.classList.remove('hidden');
+    else p.classList.add('hidden');
+  });
+  if (location.hash !== `#${name}`) location.hash = name;
+}
+
+tabs.forEach(t => t.addEventListener('click', () => switchTab(t.dataset.tab)));
+window.addEventListener('hashchange', () => {
+  const name = location.hash.slice(1) || 'overview';
+  switchTab(name);
+});
+
+const initialTab = location.hash.slice(1) || 'overview';
+switchTab(initialTab);
+</script>
+</body>
+</html>
